@@ -4,6 +4,8 @@ A tray icon in Windows task bar to quickly connect or disconnect bluetooth audio
 
 Right click the icon to see a list of paired bluetooth audio devices. Select a device to connect/disconnect them depending on their current connection state.
 
+The tray icon turns green whenever at least one Bluetooth audio device is connected. It returns to the original color when the last device disconnects. The indicator updates at startup and follows Windows audio device notifications, including connections made outside ToothTray.
+
 ## Problem
 
 Windows provides 2 ways to connect or disconnect bluetooth audio devices. One is using the "Connect" side pannel that can either be opened by pressing `Win + K` or from action center. Another requires opening the "Bluetooth and other devices" setting page. Both ways requires multiple clicks or key presses.

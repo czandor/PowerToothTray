@@ -24,7 +24,7 @@ public:
 
     void addConnectorControl(const wil::com_ptr<IKsControl>& connectorControl, DWORD state);
 
-    bool IsConnected() {
+    bool IsConnected() const {
         return m_isConnected;
     }
 

@@ -15,7 +15,7 @@ std::wstring GetDeviceName(IPropertyStore& propertyStore) {
     wil::unique_prop_variant propName;
     PropVariantInit(&propName);
     propertyStore.GetValue(PKEY_Device_FriendlyName, &propName);
-    LPCWSTR name = propName.vt == VT_EMPTY ? L"no name" : propName.pwszVal;
+    LPCWSTR name = propName.vt == VT_LPWSTR && propName.pwszVal ? propName.pwszVal : L"no name";
     return std::wstring(name);
 }
 
@@ -23,7 +23,7 @@ GUID GetContainerId(IPropertyStore& propertyStore) {
     wil::unique_prop_variant propContainerId;
     PropVariantInit(&propContainerId);
     propertyStore.GetValue(PKEY_Device_ContainerId, &propContainerId);
-    GUID containerId = propContainerId.vt == VT_EMPTY ? GUID_NULL : *propContainerId.puuid;
+    GUID containerId = propContainerId.vt == VT_CLSID && propContainerId.puuid ? *propContainerId.puuid : GUID_NULL;
     return containerId;
 }
 
@@ -33,18 +33,19 @@ std::vector<BluetoothConnector> BluetoothAudioDeviceEnumerator::EnumerateAudioDe
 
     wil::com_ptr<IMMDeviceEnumerator> pEnumerator;
     HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), NULL, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), pEnumerator.put_void());
-    DebugLogHresult(hr);
+    winrt::check_hresult(hr);
 
     wil::com_ptr <IMMDeviceCollection> pDevices;
     hr = pEnumerator->EnumAudioEndpoints(eRender, DEVICE_STATEMASK_ALL, pDevices.put());
-    DebugLogHresult(hr);
+    winrt::check_hresult(hr);
 
     UINT deviceCount = 0;
-    hr = pDevices->GetCount(&deviceCount);
+    winrt::check_hresult(pDevices->GetCount(&deviceCount));
 
     for (UINT i = 0; i < deviceCount; ++i) {
         wil::com_ptr<IMMDevice> pDevice;
-        pDevices->Item(i, pDevice.put());
+        if (FAILED(pDevices->Item(i, pDevice.put())))
+            continue;
 
         // No need to get IMMEndpoint because we already know it's a render device
         //winrt::com_ptr<IMMEndpoint> pEndPoint = pDevice.as<IMMEndpoint>();
@@ -52,9 +53,10 @@ std::vector<BluetoothConnector> BluetoothAudioDeviceEnumerator::EnumerateAudioDe
         wil::unique_cotaskmem_string pDeviceId;
         pDevice->GetId(pDeviceId.put());
 
-        DWORD state;
-        pDevice->GetState(&state);
-        LPCWSTR stateStr;
+        DWORD state = 0;
+        if (FAILED(pDevice->GetState(&state)))
+            continue;
+        LPCWSTR stateStr = L"unknown";
         switch (state) {
         case DEVICE_STATE_ACTIVE:
             stateStr = L"active";
@@ -72,20 +74,24 @@ std::vector<BluetoothConnector> BluetoothAudioDeviceEnumerator::EnumerateAudioDe
 
 
         wil::com_ptr<IPropertyStore> pPropertyStore;
-        pDevice->OpenPropertyStore(STGM_READ, pPropertyStore.put());
+        if (FAILED(pDevice->OpenPropertyStore(STGM_READ, pPropertyStore.put())))
+            continue;
         std::wstring deviceName = GetDeviceName(*pPropertyStore.get());
         GUID containerId = GetContainerId(*pPropertyStore.get());
 
         DebugLogl(DebugLogStream{} << L"device name: " << deviceName << L", state: " << stateStr << ", id: " << pDeviceId.get() << ", container: " << containerId);
 
         wil::com_ptr<IDeviceTopology> pTopology;
-        pDevice->Activate(__uuidof(IDeviceTopology), CLSCTX_ALL, NULL, pTopology.put_void());
+        if (FAILED(pDevice->Activate(__uuidof(IDeviceTopology), CLSCTX_ALL, NULL, pTopology.put_void())))
+            continue;
 
-        UINT connectorCount;
-        pTopology->GetConnectorCount(&connectorCount);
+        UINT connectorCount = 0;
+        if (FAILED(pTopology->GetConnectorCount(&connectorCount)))
+            continue;
         for (UINT i = 0; i < connectorCount; ++i) {
             wil::com_ptr<IConnector> pConnector;
-            pTopology->GetConnector(i, pConnector.put());
+            if (FAILED(pTopology->GetConnector(i, pConnector.put())))
+                continue;
 
             wil::com_ptr<IConnector> pOtherConnector;
             pConnector->GetConnectedTo(pOtherConnector.put());
@@ -94,9 +100,11 @@ std::vector<BluetoothConnector> BluetoothAudioDeviceEnumerator::EnumerateAudioDe
 
             wil::com_ptr<IPart> pPart{ pOtherConnector.query<IPart>() };
             wil::com_ptr<IDeviceTopology> pOtherTopology;
-            pPart->GetTopologyObject(pOtherTopology.put());
+            if (FAILED(pPart->GetTopologyObject(pOtherTopology.put())))
+                continue;
             wil::unique_cotaskmem_string otherDeviceId;
-            pOtherTopology->GetDeviceId(otherDeviceId.put());
+            if (FAILED(pOtherTopology->GetDeviceId(otherDeviceId.put())))
+                continue;
 
             DebugLogl(DebugLogStream{} << L"connected to " << otherDeviceId.get());
 
@@ -104,18 +112,18 @@ std::vector<BluetoothConnector> BluetoothAudioDeviceEnumerator::EnumerateAudioDe
                 continue;
 
             wil::com_ptr<IMMDevice> pOtherDevice;
-            pEnumerator->GetDevice(otherDeviceId.get(), pOtherDevice.put());
+            if (FAILED(pEnumerator->GetDevice(otherDeviceId.get(), pOtherDevice.put())))
+                continue;
 
             wil::com_ptr<IKsControl> pKsControl;
-            pOtherDevice->Activate(__uuidof(IKsControl), CLSCTX_ALL, NULL, pKsControl.put_void());
+            if (FAILED(pOtherDevice->Activate(__uuidof(IKsControl), CLSCTX_ALL, NULL, pKsControl.put_void())))
+                continue;
 
             std::unordered_map<GUID, BluetoothConnector, GUIDHasher, GUIDEqualityComparer>::iterator ite = bluetoothConnectors.find(containerId);
             if (ite == bluetoothConnectors.end()) {
                 std::unordered_map<GUID, std::wstring, GUIDHasher, GUIDEqualityComparer>::const_iterator containerIte = containers.find(containerId);
-                if (containerIte != containers.cend()) {
-                    const std::wstring& containerName = containerIte->second;
-                    ite = bluetoothConnectors.emplace(std::piecewise_construct, std::forward_as_tuple(containerId), std::forward_as_tuple(containerName)).first;
-                }
+                const std::wstring& containerName = containerIte != containers.cend() ? containerIte->second : deviceName;
+                ite = bluetoothConnectors.emplace(std::piecewise_construct, std::forward_as_tuple(containerId), std::forward_as_tuple(containerName)).first;
             }
 
             ite->second.addConnectorControl(pKsControl, state);
