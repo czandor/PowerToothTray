@@ -1,10 +1,16 @@
 # ToothTray
 
-A tray icon in Windows task bar to quickly connect or disconnect bluetooth audio devices.
+A tray icon in Windows task bar to quickly switch Windows Power Mode and connect/disconnect Bluetooth audio devices.
 
-Right click the icon to see a list of paired bluetooth audio devices. Select a device to connect/disconnect them depending on their current connection state.
+Click or right click the icon to see a two-section menu:
+1. **Windows Power Mode** — switch between *Legjobb teljesítmény* (Best Performance), *Kiegyensúlyozott* (Balanced), and *Legjobb energiahatékonyság* (Best Power Efficiency).
+2. **Bluetooth audio devices** — select a paired device to connect or disconnect it.
 
-The tray icon turns green whenever at least one Bluetooth audio device is connected. It returns to the original color when the last device disconnects. The indicator updates at startup and follows Windows audio device notifications, including connections made outside ToothTray.
+The split tray icon displays both states at a glance across 6 icon variants:
+- **Left half (Windows Power Mode)**: red lightning bolt (Best Performance), amber `=` bars (Balanced), or green leaf (Best Power Efficiency).
+- **Right half (Bluetooth audio)**: grey outline Bluetooth symbol when disconnected, blue outline Bluetooth symbol when at least one Bluetooth audio device is connected.
+
+Both indicators update automatically at startup and follow live Windows audio and power mode notifications, including changes made outside ToothTray.
 
 ## Problem
 

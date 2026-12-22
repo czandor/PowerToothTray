@@ -90,6 +90,7 @@
     <ClInclude Include="debuglog.h" />
     <ClInclude Include="DeviceContainerEnumerator.h" />
     <ClInclude Include="framework.h" />
+    <ClInclude Include="PowerMode.h" />
     <ClInclude Include="Resource.h" />
     <ClInclude Include="targetver.h" />
     <ClInclude Include="ToothTray.h" />
@@ -115,6 +116,12 @@
   <ItemGroup>
     <Image Include="small.ico" />
     <Image Include="ToothTray.ico" />
+    <Image Include="tray_perf_off.ico" />
+    <Image Include="tray_perf_on.ico" />
+    <Image Include="tray_bal_off.ico" />
+    <Image Include="tray_bal_on.ico" />
+    <Image Include="tray_eco_off.ico" />
+    <Image Include="tray_eco_on.ico" />
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />

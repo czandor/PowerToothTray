@@ -12,7 +12,7 @@ public:
 		Uninitialize();
 	}
 
-	void Initialize(const HWND hWnd, HICON icon, UINT iconId, UINT windowMessage, HMENU hContextMenu) {
+	void Initialize(const HWND hWnd, HICON icon, UINT iconId, UINT windowMessage, HMENU hContextMenu, PCWSTR tooltip = nullptr) {
 		if (m_added)
 			return;
 
@@ -25,9 +25,11 @@ public:
 		notifyIconData.cbSize = sizeof(NOTIFYICONDATA);
 		notifyIconData.hWnd = hWnd;
 		notifyIconData.uID = iconId;
-		notifyIconData.uFlags = NIF_ICON | NIF_MESSAGE;
+		notifyIconData.uFlags = NIF_ICON | NIF_MESSAGE | (tooltip ? NIF_TIP : 0);
 		notifyIconData.hIcon = icon;
 		notifyIconData.uCallbackMessage = m_iconMsg;
+		if (tooltip)
+			wcsncpy_s(notifyIconData.szTip, tooltip, _TRUNCATE);
 
 		bool result = Shell_NotifyIcon(NIM_ADD, &notifyIconData);
 		if (!result)
@@ -39,13 +41,15 @@ public:
 		m_added = true;
 	}
 
-	void Update(HICON newIcon) {
+	void Update(HICON newIcon, PCWSTR tooltip = nullptr) {
 		NOTIFYICONDATA notifyIconData = {};
 		notifyIconData.cbSize = sizeof(NOTIFYICONDATA);
 		notifyIconData.hWnd = m_hWnd;
 		notifyIconData.uID = m_iconId;
-		notifyIconData.uFlags = NIF_ICON;
+		notifyIconData.uFlags = NIF_ICON | (tooltip ? NIF_TIP : 0);
 		notifyIconData.hIcon = newIcon;
+		if (tooltip)
+			wcsncpy_s(notifyIconData.szTip, tooltip, _TRUNCATE);
 
 		bool result = Shell_NotifyIcon(NIM_MODIFY, &notifyIconData);
 		if (!result)

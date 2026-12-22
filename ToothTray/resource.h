@@ -11,7 +11,16 @@
 #define IDI_SMALL                       108
 #define IDC_TOOTHTRAY                   109
 #define IDR_MAINFRAME                   128
+#define IDI_TRAY_PERF_OFF               130
+#define IDI_TRAY_PERF_ON                131
+#define IDI_TRAY_BAL_OFF                132
+#define IDI_TRAY_BAL_ON                 133
+#define IDI_TRAY_ECO_OFF                134
+#define IDI_TRAY_ECO_ON                 135
 #define IDM_BLUETOOTH_AUDIO_BASE        1000
+#define IDM_POWER_PERFORMANCE           2001
+#define IDM_POWER_BALANCED              2002
+#define IDM_POWER_EFFICIENCY            2003
 #define ID_DEVICES_FIN                  32771
 #define IDM_FIND_DEVICES                32772
 #define IDM_ENABLE_CH510                32773
