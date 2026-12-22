@@ -21,6 +21,7 @@
 #define IDM_POWER_PERFORMANCE           2001
 #define IDM_POWER_BALANCED              2002
 #define IDM_POWER_EFFICIENCY            2003
+#define IDM_START_WITH_WINDOWS          2010
 #define ID_DEVICES_FIN                  32771
 #define IDM_FIND_DEVICES                32772
 #define IDM_ENABLE_CH510                32773

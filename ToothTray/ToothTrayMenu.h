@@ -13,6 +13,7 @@ enum class MenuCommandResult {
     NotHandled,
     PowerModeChanged,
     BluetoothToggled,
+    StartupToggled,
 };
 
 class ToothTrayMenu {

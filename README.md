@@ -17,10 +17,12 @@ No background webview, no UAC/admin prompt, single standalone `PowerToothTray.ex
     - Grey Bluetooth outline: no Bluetooth audio device connected
     - Blue Bluetooth outline: at least one Bluetooth audio device connected
 - **Two-section tray menu** (opens on either left-click or right-click, automatically localized to Windows UI language — Hungarian or English):
-  1. **Windows Power Mode** — 3 radio-checked options to switch immediately between *Best Performance*, *Balanced*, and *Best Power Efficiency*.
+  1. **Windows Power Mode** — 3 radio-checked options to switch immediately between *Best Performance*, *Balanced*, and *Best Power Efficiency*. Automatically switches to the *Balanced* base power scheme when needed, and clearly indicates when Windows *Energy Saver* overrides manual selection.
   2. **Bluetooth Audio Devices** — paired Bluetooth audio devices with connection checkmarks; click any device to connect or disconnect it.
-- **Single-instance & Explorer-restart resilient**:
+  3. **Start with Windows** toggle (`HKCU\...\Run`) and **Exit**.
+- **Single-instance, DPI-aware & Explorer-restart resilient**:
   - Uses a per-session mutex so only one instance runs at a time.
+  - Reloads tray icons automatically on runtime DPI/display scaling changes (`WM_DPICHANGED` / `WM_DISPLAYCHANGE`).
   - Automatically restores the tray icon if `explorer.exe` restarts (`TaskbarCreated`).
 - **Live automatic sync & hover tooltip**:
   - Updates immediately at startup and reacts in real time to Windows audio endpoint notifications (`IMMNotificationClient`), effective power mode notifications (`PowerRegisterForEffectivePowerModeNotifications`), and AC/battery power events (`WM_POWERBROADCAST`) — even when changes happen in Windows Settings or when plugging/unplugging the charger.
@@ -30,7 +32,7 @@ No background webview, no UAC/admin prompt, single standalone `PowerToothTray.ex
 
 1. Download the latest `PowerToothTray.exe` from the [Releases](https://github.com/czandor/PowerToothTray/releases) page.
 2. Run `PowerToothTray.exe` — no installation or administrator privileges required.
-3. *(Optional)* To start automatically with Windows, press `Win + R`, run `shell:startup`, and drop a shortcut to `PowerToothTray.exe` into the Startup folder.
+3. *(Optional)* Enable **Start with Windows** (*Indítás a Windowsszal*) directly from the tray menu — no manual Startup folder setup needed.
 
 ## Menu Overview
 
@@ -42,7 +44,8 @@ No background webview, no UAC/admin prompt, single standalone `PowerToothTray.ex
 ✓ Sony WH-1000XM5               (click to disconnect)
   JBL Speaker                   (click to connect)
 ──────────────────────────────
-  Exit
+✓ Indítás a Windowsszal         (Start with Windows)
+  Kilépés                       (Exit)
 ```
 
 ## How It Works
@@ -65,4 +68,4 @@ Requires Windows 10/11 SDK and Visual Studio 2022 (`v143` C++20 toolset) with th
 
 Forked from [m2jean/ToothTray](https://github.com/m2jean/ToothTray) and extended with live connection status tracking, Windows Power Mode switching, a two-section menu, and custom 6-state split icons.
 
-Licensed under the [MIT License](LICENSE.md).
+Licensed under the [BSD 2-Clause License](LICENSE.md).

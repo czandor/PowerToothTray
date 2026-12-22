@@ -66,6 +66,21 @@ bool LoadTrayIcons(HINSTANCE instance, int width, int height) {
     return true;
 }
 
+bool ReloadTrayIconsForDpi(HINSTANCE instance, UINT dpi) {
+    using FnGetSystemMetricsForDpi = int(WINAPI*)(int, UINT);
+    int cx = GetSystemMetrics(SM_CXSMICON);
+    int cy = GetSystemMetrics(SM_CYSMICON);
+    if (dpi > 0) {
+        if (HMODULE user32 = GetModuleHandleW(L"user32.dll")) {
+            if (auto fn = reinterpret_cast<FnGetSystemMetricsForDpi>(GetProcAddress(user32, "GetSystemMetricsForDpi"))) {
+                cx = fn(SM_CXSMICON, dpi);
+                cy = fn(SM_CYSMICON, dpi);
+            }
+        }
+    }
+    return LoadTrayIcons(instance, cx, cy);
+}
+
 HICON SelectTrayIcon(PowerMode mode, bool btConnected) noexcept {
     const size_t idx = static_cast<size_t>(mode) < 3 ? static_cast<size_t>(mode) : 1;
     return trayIcons[idx][btConnected ? 1 : 0].get();
@@ -256,10 +271,21 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
                         SetTimer(hWnd, REFRESH_TIMER, 250, nullptr);
                         break;
                     }
+                    if (result == MenuCommandResult::StartupToggled) {
+                        break;
+                    }
                 }
                 return DefWindowProc(hWnd, message, wParam, lParam);
             }
         }
+        break;
+    case WM_DPICHANGED:
+        if (ReloadTrayIconsForDpi(hInst, HIWORD(wParam)))
+            ApplyTrayStatus(currentPowerMode, currentBtConnected);
+        break;
+    case WM_DISPLAYCHANGE:
+        if (ReloadTrayIconsForDpi(hInst, 0))
+            ApplyTrayStatus(currentPowerMode, currentBtConnected);
         break;
     case WM_AUDIO_CHANGED:
         SetTimer(hWnd, REFRESH_TIMER, 150, nullptr);

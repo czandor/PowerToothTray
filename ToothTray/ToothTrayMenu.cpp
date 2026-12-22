@@ -11,25 +11,32 @@ void ToothTrayMenu::BuildMenu(std::vector<BluetoothConnector>& connectors, Power
 
     UINT menuPosition = 0;
 
-    // Block 1: Windows Power Mode (3 selectable options)
+    // Block 1: Windows Power Mode (3 selectable options; greyed out while Energy Saver overrides)
+    const bool energySaver = PowerModeApi::IsEnergySaverActive();
     AddMenuItem(
         IDM_POWER_PERFORMANCE,
         menuPosition++,
         PowerModeApi::PowerModeLabel(PowerMode::BestPerformance),
-        currentPowerMode == PowerMode::BestPerformance,
-        true);
+        !energySaver && currentPowerMode == PowerMode::BestPerformance,
+        true,
+        !energySaver);
     AddMenuItem(
         IDM_POWER_BALANCED,
         menuPosition++,
         PowerModeApi::PowerModeLabel(PowerMode::Balanced),
-        currentPowerMode == PowerMode::Balanced,
-        true);
+        !energySaver && currentPowerMode == PowerMode::Balanced,
+        true,
+        !energySaver);
     AddMenuItem(
         IDM_POWER_EFFICIENCY,
         menuPosition++,
         PowerModeApi::PowerModeLabel(PowerMode::BestPowerEfficiency),
-        currentPowerMode == PowerMode::BestPowerEfficiency,
-        true);
+        energySaver || currentPowerMode == PowerMode::BestPowerEfficiency,
+        true,
+        !energySaver);
+    if (energySaver) {
+        AddMenuItem(0, menuPosition++, PowerModeApi::EnergySaverActiveLabel(), false, false, false);
+    }
 
     InsertSeparator(menuPosition++);
 
@@ -53,6 +60,7 @@ void ToothTrayMenu::BuildMenu(std::vector<BluetoothConnector>& connectors, Power
     }
 
     InsertSeparator(menuPosition++);
+    AddMenuItem(IDM_START_WITH_WINDOWS, menuPosition++, PowerModeApi::StartWithWindowsLabel(), PowerModeApi::IsStartWithWindowsEnabled());
     AddMenuItem(IDM_EXIT, menuPosition, PowerModeApi::ExitMenuLabel(), false);
 }
 
@@ -80,6 +88,9 @@ MenuCommandResult ToothTrayMenu::TryHandleCommand(int commandId) {
     case IDM_POWER_EFFICIENCY:
         PowerModeApi::SetPowerMode(PowerMode::BestPowerEfficiency);
         return MenuCommandResult::PowerModeChanged;
+    case IDM_START_WITH_WINDOWS:
+        PowerModeApi::SetStartWithWindowsEnabled(!PowerModeApi::IsStartWithWindowsEnabled());
+        return MenuCommandResult::StartupToggled;
     default:
         break;
     }

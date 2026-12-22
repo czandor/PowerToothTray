@@ -70,7 +70,7 @@ public:
 		NOTIFYICONDATA notifyIconData = {};
 		notifyIconData.cbSize = sizeof(NOTIFYICONDATA);
 		notifyIconData.hWnd = m_hWnd;
-		notifyIconData.uID = 0;
+		notifyIconData.uID = m_iconId;
 		notifyIconData.guidItem = GUID();
 
 		bool result = Shell_NotifyIcon(NIM_DELETE, &notifyIconData);

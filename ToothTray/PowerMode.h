@@ -3,6 +3,7 @@
 #include <Windows.h>
 #include <atomic>
 #include <cstddef>
+#include <string>
 
 enum class PowerMode : size_t {
     BestPerformance = 0,
@@ -22,6 +23,10 @@ inline constexpr GUID kGuidBalanced = {
 inline constexpr GUID kGuidBestEfficiency = {
     0x961cc777, 0x2547, 0x4f9d, { 0x81, 0x74, 0x7d, 0x86, 0x18, 0x1b, 0x8a, 0x7a }
 };
+// Classic Windows Balanced power scheme GUID (required base scheme for overlays)
+inline constexpr GUID kGuidBalancedScheme = {
+    0x381b4222, 0xf694, 0x41f0, { 0x96, 0x85, 0xff, 0x5b, 0xb2, 0x60, 0xdf, 0x2e }
+};
 // Older Windows 10 overlay / legacy scheme fallbacks
 inline constexpr GUID kGuidBetterBatteryLegacy = {
     0x3af9b8d9, 0x7c97, 0x431d, { 0xad, 0x78, 0x34, 0xa8, 0xbf, 0xea, 0x43, 0x9f }
@@ -36,6 +41,8 @@ inline constexpr GUID kGuidPowerSaverLegacy = {
 using FnPowerGetEffectiveOverlayScheme = DWORD(WINAPI*)(GUID* EffectiveOverlayGuid);
 using FnPowerGetActualOverlayScheme = DWORD(WINAPI*)(GUID* ActualOverlayGuid);
 using FnPowerSetActiveOverlayScheme = DWORD(WINAPI*)(const GUID* OverlaySchemeGuid);
+using FnPowerGetActiveScheme = DWORD(WINAPI*)(HKEY UserRootPowerKey, GUID** ActivePolicyGuid);
+using FnPowerSetActiveScheme = DWORD(WINAPI*)(HKEY UserRootPowerKey, const GUID* SchemeGuid);
 using EffectivePowerModeCallback = VOID(CALLBACK*)(int Mode, VOID* Context);
 using FnPowerRegisterEffectivePowerMode = HRESULT(WINAPI*)(
     ULONG Version,
@@ -112,7 +119,23 @@ inline const wchar_t* BluetoothStatusSuffix(bool connected, bool hungarian = IsH
     return connected ? L" | BT: connected" : L" | BT: disconnected";
 }
 
+inline const wchar_t* EnergySaverActiveLabel(bool hungarian = IsHungarianUi()) noexcept {
+    return hungarian ? L"(Energiatakar\u00E9kos m\u00F3d akt\u00EDv)" : L"(Energy Saver active)";
+}
+
+inline const wchar_t* StartWithWindowsLabel(bool hungarian = IsHungarianUi()) noexcept {
+    return hungarian ? L"Ind\u00EDt\u00E1s a Windowsszal" : L"Start with Windows";
+}
+
+inline bool IsEnergySaverActive() noexcept {
+    SYSTEM_POWER_STATUS status{};
+    return GetSystemPowerStatus(&status) && status.SystemStatusFlag != 0;
+}
+
 inline PowerMode GetCurrentPowerMode() noexcept {
+    if (IsEnergySaverActive())
+        return PowerMode::BestPowerEfficiency;
+
     HMODULE mod = GetPowrProf();
     if (!mod)
         return PowerMode::Balanced;
@@ -136,6 +159,20 @@ inline bool SetPowerMode(PowerMode mode) noexcept {
     if (!mod)
         return false;
 
+    // Power Mode overlays require the Balanced base power scheme.
+    if (auto getScheme = reinterpret_cast<FnPowerGetActiveScheme>(GetProcAddress(mod, "PowerGetActiveScheme"))) {
+        GUID* activeScheme = nullptr;
+        if (getScheme(nullptr, &activeScheme) == ERROR_SUCCESS && activeScheme) {
+            const bool isBalancedBase = IsEqualGUID(*activeScheme, kGuidBalancedScheme) != 0;
+            LocalFree(activeScheme);
+            if (!isBalancedBase) {
+                if (auto setScheme = reinterpret_cast<FnPowerSetActiveScheme>(GetProcAddress(mod, "PowerSetActiveScheme"))) {
+                    setScheme(nullptr, &kGuidBalancedScheme);
+                }
+            }
+        }
+    }
+
     auto fn = reinterpret_cast<FnPowerSetActiveOverlayScheme>(
         GetProcAddress(mod, "PowerSetActiveOverlayScheme"));
     if (!fn)
@@ -143,6 +180,53 @@ inline bool SetPowerMode(PowerMode mode) noexcept {
 
     const GUID& target = PowerModeToOverlayGuid(mode);
     return fn(&target) == ERROR_SUCCESS;
+}
+
+constexpr PCWSTR kRunRegistrySubKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+constexpr PCWSTR kRunRegistryValueName = L"PowerToothTray";
+
+inline bool IsStartWithWindowsEnabled() noexcept {
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kRunRegistrySubKey, 0, KEY_QUERY_VALUE, &key) != ERROR_SUCCESS)
+        return false;
+    DWORD type = 0;
+    DWORD size = 0;
+    const LONG rc = RegQueryValueExW(key, kRunRegistryValueName, nullptr, &type, nullptr, &size);
+    RegCloseKey(key);
+    return rc == ERROR_SUCCESS && (type == REG_SZ || type == REG_EXPAND_SZ) && size > sizeof(wchar_t);
+}
+
+inline bool SetStartWithWindowsEnabled(bool enable) noexcept {
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kRunRegistrySubKey, 0, KEY_SET_VALUE, &key) != ERROR_SUCCESS)
+        return false;
+
+    LONG rc = ERROR_SUCCESS;
+    if (enable) {
+        wchar_t exePath[MAX_PATH]{};
+        const DWORD len = GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+        if (len == 0 || len >= MAX_PATH) {
+            RegCloseKey(key);
+            return false;
+        }
+        std::wstring quoted = L"\"";
+        quoted.append(exePath, len);
+        quoted.push_back(L'"');
+        rc = RegSetValueExW(
+            key,
+            kRunRegistryValueName,
+            0,
+            REG_SZ,
+            reinterpret_cast<const BYTE*>(quoted.c_str()),
+            static_cast<DWORD>((quoted.size() + 1) * sizeof(wchar_t)));
+    } else {
+        rc = RegDeleteValueW(key, kRunRegistryValueName);
+        if (rc == ERROR_FILE_NOT_FOUND)
+            rc = ERROR_SUCCESS;
+    }
+
+    RegCloseKey(key);
+    return rc == ERROR_SUCCESS;
 }
 
 class PowerModeNotifier {
