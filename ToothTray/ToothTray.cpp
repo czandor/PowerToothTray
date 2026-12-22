@@ -70,7 +70,7 @@ HICON SelectTrayIcon(PowerMode mode, bool btConnected) noexcept {
 }
 
 std::wstring BuildTooltip(PowerMode mode, bool btConnected) {
-    std::wstring tip = L"ToothTray \u2014 ";
+    std::wstring tip = L"PowerToothTray \u2014 ";
     tip += PowerModeApi::PowerModeLabel(mode);
     tip += btConnected ? L" | BT: csatlakozva" : L" | BT: nincs csatlakozva";
     return tip;
