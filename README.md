@@ -16,9 +16,12 @@ No background webview, no UAC/admin prompt, single standalone `PowerToothTray.ex
   - **Right half — Bluetooth Audio**:
     - Grey Bluetooth outline: no Bluetooth audio device connected
     - Blue Bluetooth outline: at least one Bluetooth audio device connected
-- **Two-section tray menu** (opens on either left-click or right-click):
+- **Two-section tray menu** (opens on either left-click or right-click, automatically localized to Windows UI language — Hungarian or English):
   1. **Windows Power Mode** — 3 radio-checked options to switch immediately between *Best Performance*, *Balanced*, and *Best Power Efficiency*.
   2. **Bluetooth Audio Devices** — paired Bluetooth audio devices with connection checkmarks; click any device to connect or disconnect it.
+- **Single-instance & Explorer-restart resilient**:
+  - Uses a per-session mutex so only one instance runs at a time.
+  - Automatically restores the tray icon if `explorer.exe` restarts (`TaskbarCreated`).
 - **Live automatic sync & hover tooltip**:
   - Updates immediately at startup and reacts in real time to Windows audio endpoint notifications (`IMMNotificationClient`), effective power mode notifications (`PowerRegisterForEffectivePowerModeNotifications`), and AC/battery power events (`WM_POWERBROADCAST`) — even when changes happen in Windows Settings or when plugging/unplugging the charger.
   - Hovering over the tray icon displays the current Power Mode and Bluetooth connection status.

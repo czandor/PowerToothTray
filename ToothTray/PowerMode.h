@@ -71,16 +71,45 @@ inline const GUID& PowerModeToOverlayGuid(PowerMode mode) noexcept {
     }
 }
 
-inline const wchar_t* PowerModeLabel(PowerMode mode) noexcept {
+inline bool IsHungarianUi() noexcept {
+    return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_HUNGARIAN;
+}
+
+inline const wchar_t* PowerModeLabel(PowerMode mode, bool hungarian = IsHungarianUi()) noexcept {
+    if (hungarian) {
+        switch (mode) {
+        case PowerMode::BestPerformance:
+            return L"Legjobb teljes\u00EDtm\u00E9ny";
+        case PowerMode::BestPowerEfficiency:
+            return L"Legjobb energiahat\u00E9konys\u00E1g";
+        case PowerMode::Balanced:
+        default:
+            return L"Kiegyens\u00FAlyozott";
+        }
+    }
     switch (mode) {
     case PowerMode::BestPerformance:
-        return L"Legjobb teljes\u00EDtm\u00E9ny";
+        return L"Best Performance";
     case PowerMode::BestPowerEfficiency:
-        return L"Legjobb energiahat\u00E9konys\u00E1g";
+        return L"Best Power Efficiency";
     case PowerMode::Balanced:
     default:
-        return L"Kiegyens\u00FAlyozott";
+        return L"Balanced";
     }
+}
+
+inline const wchar_t* NoBluetoothDevicesLabel(bool hungarian = IsHungarianUi()) noexcept {
+    return hungarian ? L"(Nincs Bluetooth audio eszk\u00F6z)" : L"(No Bluetooth audio devices)";
+}
+
+inline const wchar_t* ExitMenuLabel(bool hungarian = IsHungarianUi()) noexcept {
+    return hungarian ? L"Kil\u00E9p\u00E9s" : L"Exit";
+}
+
+inline const wchar_t* BluetoothStatusSuffix(bool connected, bool hungarian = IsHungarianUi()) noexcept {
+    if (hungarian)
+        return connected ? L" | BT: csatlakozva" : L" | BT: nincs csatlakozva";
+    return connected ? L" | BT: connected" : L" | BT: disconnected";
 }
 
 inline PowerMode GetCurrentPowerMode() noexcept {

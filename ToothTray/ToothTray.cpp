@@ -71,10 +71,10 @@ HICON SelectTrayIcon(PowerMode mode, bool btConnected) noexcept {
     return trayIcons[idx][btConnected ? 1 : 0].get();
 }
 
-std::wstring BuildTooltip(PowerMode mode, bool btConnected) {
+std::wstring BuildTooltip(PowerMode mode, bool btConnected, bool hungarian = PowerModeApi::IsHungarianUi()) {
     std::wstring tip = L"PowerToothTray \u2014 ";
-    tip += PowerModeApi::PowerModeLabel(mode);
-    tip += btConnected ? L" | BT: csatlakozva" : L" | BT: nincs csatlakozva";
+    tip += PowerModeApi::PowerModeLabel(mode, hungarian);
+    tip += PowerModeApi::BluetoothStatusSuffix(btConnected, hungarian);
     return tip;
 }
 

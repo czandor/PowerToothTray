@@ -36,7 +36,7 @@ void ToothTrayMenu::BuildMenu(std::vector<BluetoothConnector>& connectors, Power
     // Block 2: Bluetooth Audio Devices
     unsigned int btIndex = 0;
     if (connectors.empty()) {
-        AddMenuItem(0, menuPosition++, L"(Nincs Bluetooth audio eszk\u00F6z)", false, false, false);
+        AddMenuItem(0, menuPosition++, PowerModeApi::NoBluetoothDevicesLabel(), false, false, false);
     } else {
         for (std::vector<BluetoothConnector>::iterator ite = connectors.begin(); ite != connectors.end(); ++ite, ++btIndex, ++menuPosition) {
             unsigned int currentMenuItemId = IDM_BLUETOOTH_AUDIO_BASE + btIndex + 1;
@@ -53,7 +53,7 @@ void ToothTrayMenu::BuildMenu(std::vector<BluetoothConnector>& connectors, Power
     }
 
     InsertSeparator(menuPosition++);
-    AddMenuItem(IDM_EXIT, menuPosition, L"Exit", false);
+    AddMenuItem(IDM_EXIT, menuPosition, PowerModeApi::ExitMenuLabel(), false);
 }
 
 void ToothTrayMenu::ShowPopupMenu(HWND hwnd, WPARAM mousPosWParam) {
