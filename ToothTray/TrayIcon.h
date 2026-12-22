@@ -56,6 +56,13 @@ public:
 			DebugLog(L"Updating tray icon failed.\r\n");
 	}
 
+	void Reinitialize(HICON icon, PCWSTR tooltip = nullptr) {
+		if (!m_hWnd)
+			return;
+		m_added = false;
+		Initialize(m_hWnd, icon, m_iconId, m_iconMsg, m_menu, tooltip);
+	}
+
 	void Uninitialize() {
 		if (!m_added)
 			return;

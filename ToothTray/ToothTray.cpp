@@ -28,6 +28,8 @@ constexpr UINT WM_AUDIO_CHANGED = WM_APP + 1;
 constexpr UINT WM_POWER_MODE_CHANGED = WM_APP + 2;
 constexpr UINT_PTR REFRESH_TIMER = 1;
 constexpr UINT_PTR FALLBACK_POLL_TIMER = 2;
+constexpr PCWSTR SINGLE_INSTANCE_MUTEX_NAME = L"Local\\PowerToothTray_SingleInstance";
+UINT wmTaskbarCreated = 0;
 
 BluetoothAudioDeviceEnumerator bluetoothAudioDeviceEmumerator;
 ToothTrayMenu trayMenu;
@@ -135,6 +137,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance,
     UNREFERENCED_PARAMETER(hPrevInstance);
     UNREFERENCED_PARAMETER(lpCmdLine);
 
+    // Ensure only a single instance runs per Windows user session.
+    wil::unique_handle singleInstanceMutex(CreateMutexW(nullptr, FALSE, SINGLE_INSTANCE_MUTEX_NAME));
+    if (singleInstanceMutex && GetLastError() == ERROR_ALREADY_EXISTS) {
+        return 0;
+    }
+
     winrt::init_apartment();
 
     // Initialize global strings
@@ -193,6 +201,8 @@ BOOL InitInstance(HINSTANCE hInstance, int nCmdShow)
    {
       return FALSE;
    }
+
+   wmTaskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
 
    if (!LoadTrayIcons(hInstance, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON))) {
        DestroyWindow(hWnd);
@@ -287,12 +297,25 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
         PostQuitMessage(0);
         break;
     default:
+        if (wmTaskbarCreated != 0 && message == wmTaskbarCreated) {
+            const std::wstring tip = BuildTooltip(currentPowerMode, currentBtConnected);
+            trayIcon.Reinitialize(SelectTrayIcon(currentPowerMode, currentBtConnected), tip.c_str());
+            RefreshStatus();
+            break;
+        }
+
         WORD event;
         if (trayIcon.HandleMessage(message, lParam, &event)) {
             if (event == WM_CONTEXTMENU || event == NIN_SELECT || event == NIN_KEYSELECT) {
                 const PowerMode mode = PowerModeApi::GetCurrentPowerMode();
-                std::vector<BluetoothConnector> connectors = bluetoothAudioDeviceEmumerator.EnumerateAudioDevices();
-                UpdateTrayStatus(connectors, mode);
+                std::vector<BluetoothConnector> connectors;
+                try {
+                    connectors = bluetoothAudioDeviceEmumerator.EnumerateAudioDevices();
+                    UpdateTrayStatus(connectors, mode);
+                } catch (...) {
+                    DebugLog(L"Enumerating Bluetooth audio devices failed while opening menu.\r\n");
+                    ApplyTrayStatus(mode, currentBtConnected);
+                }
                 trayMenu.BuildMenu(connectors, mode);
                 trayMenu.ShowPopupMenu(hWnd, wParam);
             }
