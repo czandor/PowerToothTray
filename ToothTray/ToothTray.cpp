@@ -75,10 +75,19 @@ HICON CreateConnectedIcon(HICON original) {
     }
     for (DWORD& pixel : pixels) {
         const DWORD alpha = pixel >> 24;
-        const DWORD brightness = (pixel & 255) + ((pixel >> 8) & 255) + ((pixel >> 16) & 255);
-        // Preserve the original white details and transparency; tint its dark body green.
-        if (alpha && brightness < 600 * alpha / 255)
-            pixel = (alpha << 24) | ((32 * alpha / 255) << 16) | ((185 * alpha / 255) << 8) | (64 * alpha / 255);
+        if (!alpha)
+            continue;
+        const DWORD r = (pixel >> 16) & 255;
+        const DWORD g = (pixel >> 8) & 255;
+        const DWORD b = pixel & 255;
+        // Preserve pure white details and transparency; smoothly recolor the blue body and its AA edges to green.
+        if (r >= 250 && g >= 250 && b >= 250)
+            continue;
+        const DWORD white = (std::min)(r, (std::min)(g, b));
+        const DWORD nr = (32 * (255 - white) + 255 * white + 127) / 255;
+        const DWORD ng = (185 * (255 - white) + 255 * white + 127) / 255;
+        const DWORD nb = (64 * (255 - white) + 255 * white + 127) / 255;
+        pixel = (alpha << 24) | (nr << 16) | (ng << 8) | nb;
     }
     const bool written = SetDIBits(dc, color.get(), 0, bitmap.bmHeight, pixels.data(), &format, DIB_RGB_COLORS) != 0;
     ReleaseDC(nullptr, dc);
