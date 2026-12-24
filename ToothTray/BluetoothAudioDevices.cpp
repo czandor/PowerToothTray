@@ -7,9 +7,103 @@
 #include <mmdeviceapi.h>
 #include <Functiondiscoverykeys_devpkey.h>
 #include <propvarutil.h>
+#include <cwchar>
 
 #include "DeviceContainerEnumerator.h"
 #include "debuglog.h"
+
+namespace {
+
+bool SupportsBtAudioProperty(IKsControl* ksControl) noexcept {
+    if (!ksControl)
+        return false;
+    for (ULONG propId : { KSPROPERTY_ONESHOT_RECONNECT, KSPROPERTY_ONESHOT_DISCONNECT }) {
+        KSPROPERTY prop{};
+        prop.Set = KSPROPSETID_BtAudio;
+        prop.Id = propId;
+        prop.Flags = KSPROPERTY_TYPE_BASICSUPPORT;
+        DWORD supportFlags = 0;
+        ULONG bytesReturned = 0;
+        if (SUCCEEDED(ksControl->KsProperty(&prop, sizeof(prop), &supportFlags, sizeof(supportFlags), &bytesReturned)) &&
+            (supportFlags & KSPROPERTY_TYPE_GET) != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool HasClassicBluetoothPrefix(std::wstring_view deviceId) noexcept {
+    constexpr std::wstring_view prefix = LR"({2}.\\?\bth)";
+    return deviceId.size() >= prefix.size() && _wcsnicmp(deviceId.data(), prefix.data(), prefix.size()) == 0;
+}
+
+wil::com_ptr<IKsControl> TryActivateBtAudioControl(
+    IMMDeviceEnumerator* enumerator,
+    LPCWSTR filterDeviceId,
+    bool allowPrefixFallback) {
+    if (!enumerator || !filterDeviceId)
+        return {};
+    wil::com_ptr<IMMDevice> filterDevice;
+    if (FAILED(enumerator->GetDevice(filterDeviceId, filterDevice.put())))
+        return {};
+    wil::com_ptr<IKsControl> ksControl;
+    if (FAILED(filterDevice->Activate(__uuidof(IKsControl), CLSCTX_ALL, NULL, ksControl.put_void())))
+        return {};
+    if (SupportsBtAudioProperty(ksControl.get()) ||
+        (allowPrefixFallback && HasClassicBluetoothPrefix(filterDeviceId))) {
+        return ksControl;
+    }
+    return {};
+}
+
+// Find the KS filter implementing KSPROPSETID_BtAudio for an audio endpoint.
+// Supports both Microsoft BTHENUM/BTHHFENUM and OEM sideband/offload drivers
+// such as Intel Smart Sound Technology for Bluetooth Audio (INTELAUDIO\...).
+wil::com_ptr<IKsControl> FindBtAudioControlForTopology(
+    IMMDeviceEnumerator* enumerator,
+    IDeviceTopology* otherTopology,
+    LPCWSTR otherDeviceId,
+    LPCWSTR endpointDeviceId) {
+    if (auto direct = TryActivateBtAudioControl(enumerator, otherDeviceId, true))
+        return direct;
+
+    if (!otherTopology)
+        return {};
+
+    // Some offload/sideband audio drivers expose KSPROPSETID_BtAudio on an adjacent
+    // topology/wave filter one hop away from the endpoint's immediate topology filter.
+    UINT subConnectorCount = 0;
+    if (FAILED(otherTopology->GetConnectorCount(&subConnectorCount)))
+        return {};
+
+    for (UINT j = 0; j < subConnectorCount; ++j) {
+        wil::com_ptr<IConnector> subConnector;
+        if (FAILED(otherTopology->GetConnector(j, subConnector.put())))
+            continue;
+        wil::com_ptr<IConnector> neighborConnector;
+        if (FAILED(subConnector->GetConnectedTo(neighborConnector.put())) || !neighborConnector)
+            continue;
+        wil::com_ptr<IPart> neighborPart;
+        if (FAILED(neighborConnector->QueryInterface(IID_PPV_ARGS(neighborPart.put()))))
+            continue;
+        wil::com_ptr<IDeviceTopology> neighborTopology;
+        if (FAILED(neighborPart->GetTopologyObject(neighborTopology.put())))
+            continue;
+        wil::unique_cotaskmem_string neighborDeviceId;
+        if (FAILED(neighborTopology->GetDeviceId(neighborDeviceId.put())))
+            continue;
+        if (endpointDeviceId && _wcsicmp(neighborDeviceId.get(), endpointDeviceId) == 0)
+            continue;
+        if (otherDeviceId && _wcsicmp(neighborDeviceId.get(), otherDeviceId) == 0)
+            continue;
+
+        if (auto indirect = TryActivateBtAudioControl(enumerator, neighborDeviceId.get(), true))
+            return indirect;
+    }
+    return {};
+}
+
+} // namespace
 
 std::wstring GetDeviceName(IPropertyStore& propertyStore) {
     wil::unique_prop_variant propName;
@@ -108,15 +202,9 @@ std::vector<BluetoothConnector> BluetoothAudioDeviceEnumerator::EnumerateAudioDe
 
             DebugLogl(DebugLogStream{} << L"connected to " << otherDeviceId.get());
 
-            if (!std::wstring_view(otherDeviceId.get()).starts_with(LR""({2}.\\?\bth)"")) // bthenum or bthhfenum
-                continue;
-
-            wil::com_ptr<IMMDevice> pOtherDevice;
-            if (FAILED(pEnumerator->GetDevice(otherDeviceId.get(), pOtherDevice.put())))
-                continue;
-
-            wil::com_ptr<IKsControl> pKsControl;
-            if (FAILED(pOtherDevice->Activate(__uuidof(IKsControl), CLSCTX_ALL, NULL, pKsControl.put_void())))
+            wil::com_ptr<IKsControl> pKsControl = FindBtAudioControlForTopology(
+                pEnumerator.get(), pOtherTopology.get(), otherDeviceId.get(), pDeviceId.get());
+            if (!pKsControl)
                 continue;
 
             std::unordered_map<GUID, BluetoothConnector, GUIDHasher, GUIDEqualityComparer>::iterator ite = bluetoothConnectors.find(containerId);
